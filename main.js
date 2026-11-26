@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createIsland, PALETTE, LAYOUT, loopPolyline, plotVisit, buildBoRoute, routeAt, riverPolyline, makePath, pathAt, bananaCourse, bananaRideAt, bananaRetAt, bananaReturnCtrl, VOLLEY, volleyEngine, volleyBallAt, volleyStart, volleyClamp, volleyHalfOf, volleyMatchPoint, pondR, POND_DOCK, atPond, MOVE, PIANO, PIANO_DEMO, PIANO_LOW, PIANO_HIGH, pianoAutoNotes, pianoPiecesIn } from './island.js';
+import { createIsland, PALETTE, LAYOUT, loopPolyline, plotVisit, buildBoRoute, routeAt, riverPolyline, makePath, pathAt, bananaCourse, bananaRideAt, bananaRetAt, bananaReturnCtrl, VOLLEY, volleyEngine, volleyBallAt, volleyStart, volleyClamp, volleyHalfOf, volleyMatchPoint, pondR, POND_DOCK, atPond, MOVE, PIANO, PIANO_DEMO, PIANO_LOW, PIANO_HIGH, pianoAutoNotes, pianoPiecesIn, LOOKS, cleanLook } from './island.js';
 
 // walking and running: the speeds live in MOVE in island.js (walk 3.2, run 6.0 units a second; running from taps 8+
 // units away, full speed from 12), so the game and the server agree on them
@@ -1010,27 +1010,26 @@ function turnRides(time) {
 // o: { skin, hair, top, bottom, shoes, legs (shin colour, defaults to bottom), longHair }
 function buildChibi(root, o) {
   const soft = (c) => mat(c, { flatShading: false });
-  const skin = soft(o.skin), hair = soft(o.hair), bottom = soft(o.bottom), shoe = soft(o.shoes || '#7a4e34');
-  const shin = soft(o.legs || o.bottom);
-  const topMeshes = [];
-  const top = (geo, x, y, z) => { const m = mesh(geo, soft(o.top), x, y, z); topMeshes.push(m); return m; };
+  const shoe = soft(o.shoes || '#7a4e34');
+  // every coloured part is remembered by its role, so paint() can recolour a character in place
+  const roles = { top: [], skin: [], bottom: [], shin: [] };
+  const part = (role, geo, x, y, z) => { const m = mesh(geo, soft(o[role === 'shin' ? 'legs' : role] || o.bottom), x, y, z); roles[role].push(m); return m; };
+  const topMeshes = roles.top;
+  const top = (geo, x, y, z) => part('top', geo, x, y, z);
   const body = new THREE.Group(); body.position.y = 0.55; root.add(body);
   // a round, bean-shaped tummy and hips instead of a straight tube
   const chest = top(new THREE.SphereGeometry(0.23, 20, 16), 0, 0.24, 0); chest.scale.set(1, 1.15, 0.88); body.add(chest);
-  const hips = mesh(new THREE.SphereGeometry(0.235, 20, 12), bottom, 0, 0.03, 0); hips.scale.set(0.92, 0.56, 0.84); body.add(hips);
-  body.add(mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 12), skin, 0, 0.49, 0)); // neck
+  const hips = part('bottom', new THREE.SphereGeometry(0.235, 20, 12), 0, 0.03, 0); hips.scale.set(0.92, 0.56, 0.84); body.add(hips);
+  body.add(part('skin', new THREE.CylinderGeometry(0.075, 0.085, 0.12, 12), 0, 0.49, 0)); // neck
   // the head: a slightly squashed ball with ears, shiny eyes, a smile, blush and a fringe
   const head = new THREE.Group(); head.position.y = 0.72; body.add(head);
-  const skull = mesh(new THREE.SphereGeometry(0.33, 24, 18), skin); skull.scale.set(1.03, 0.95, 0.97); head.add(skull);
-  const cap = mesh(new THREE.SphereGeometry(0.35, 22, 14, 0, TAU, 0, Math.PI * (o.longHair ? 0.62 : 0.52)), hair, 0, 0.03, -0.03); cap.rotation.x = -0.25; head.add(cap);
-  for (const x of [-0.14, 0, 0.14]) { // the fringe, so the hair reads as hair and not a helmet
-    const bang = mesh(new THREE.SphereGeometry(0.11, 12, 8), hair, x, 0.17, Math.sqrt(0.0845 - x * x) - 0.03);
-    bang.scale.set(1.15, 0.55, 0.6); bang.rotation.z = -x * 1.5; head.add(bang);
-  }
-  if (o.longHair) { const back = mesh(new THREE.SphereGeometry(0.3, 18, 12), hair, 0, -0.12, -0.13); back.scale.set(1.05, 1.15, 0.7); head.add(back); }
+  const skull = part('skin', new THREE.SphereGeometry(0.33, 24, 18), 0, 0, 0); skull.scale.set(1.03, 0.95, 0.97); head.add(skull);
+  const hairG = new THREE.Group(), hatG = new THREE.Group(); head.add(hairG, hatG);
+  buildHair(hairG, o.hairStyle || (o.longHair ? 'long' : 'short'), o.hair);
+  if (o.hat) buildHat(hatG, o.hat);
   const eyeM = soft('#3a2a24'), shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
   for (const s of [-1, 1]) {
-    const ear = mesh(new THREE.SphereGeometry(0.07, 10, 8), skin, s * 0.33, -0.03, 0); ear.scale.set(0.5, 1, 0.8); head.add(ear);
+    const ear = part('skin', new THREE.SphereGeometry(0.07, 10, 8), s * 0.33, -0.03, 0); ear.scale.set(0.5, 1, 0.8); head.add(ear);
     const eye = mesh(new THREE.SphereGeometry(0.05, 12, 10), eyeM, s * 0.115, -0.01, 0.285); eye.scale.set(0.85, 1.25, 0.5); head.add(eye);
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), shine); glint.position.set(s * 0.115 + 0.015, 0.02, 0.31); head.add(glint);
     const blush = mesh(new THREE.SphereGeometry(0.048, 10, 8), soft('#ffb1a0'), s * 0.19, -0.09, 0.26); blush.scale.set(1.2, 0.8, 0.3); head.add(blush);
@@ -1040,8 +1039,8 @@ function buildChibi(root, o) {
   const arm = (side) => {
     const a = new THREE.Group(); a.position.set(side * 0.27, 0.36, 0); body.add(a);
     a.add(top(new THREE.CapsuleGeometry(0.075, 0.1, 4, 10), 0, -0.07, 0));
-    a.add(mesh(new THREE.CapsuleGeometry(0.066, 0.1, 4, 10), skin, 0, -0.19, 0));
-    a.add(mesh(new THREE.SphereGeometry(0.078, 12, 10), skin, 0, -0.29, 0.01));
+    a.add(part('skin', new THREE.CapsuleGeometry(0.066, 0.1, 4, 10), 0, -0.19, 0));
+    a.add(part('skin', new THREE.SphereGeometry(0.078, 12, 10), 0, -0.29, 0.01));
     const hand = new THREE.Group(); hand.position.y = -0.32; a.add(hand);
     return { a, hand };
   };
@@ -1051,13 +1050,67 @@ function buildChibi(root, o) {
   const sole = soft('#fffaf0');
   for (const side of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(side * 0.11, 0.55, 0); root.add(leg);
-    leg.add(mesh(new THREE.CapsuleGeometry(0.088, 0.12, 4, 10), bottom, 0, -0.13, 0));
-    leg.add(mesh(new THREE.CapsuleGeometry(0.076, 0.12, 4, 10), shin, 0, -0.3, 0));
+    leg.add(part('bottom', new THREE.CapsuleGeometry(0.088, 0.12, 4, 10), 0, -0.13, 0));
+    leg.add(part('shin', new THREE.CapsuleGeometry(0.076, 0.12, 4, 10), 0, -0.3, 0));
     const toe = mesh(new THREE.SphereGeometry(0.1, 14, 10), shoe, 0, -0.43, 0.035); toe.scale.set(0.95, 0.6, 1.35); leg.add(toe);
     const base = mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.025, 14), sole, 0, -0.475, 0.035); base.scale.z = 1.35; leg.add(base);
     legs.push(leg);
   }
-  return { body, head, armL: L.a, armR: R.a, handL: L.hand, handR: R.hand, legs, topMeshes, soft };
+  // recolour in place ({ top, skin, bottom, legs }: any of them), and swap the hair or the hat
+  const paint = (c) => { for (const [role, key] of [['top', 'top'], ['skin', 'skin'], ['bottom', 'bottom'], ['shin', 'legs']]) if (c[key]) for (const m of roles[role]) m.material = soft(c[key]); };
+  const setHair = (style, color) => { hairG.clear(); buildHair(hairG, style, color); };
+  const setHat = (kind) => { hatG.clear(); if (kind && kind !== 'none') buildHat(hatG, kind); };
+  return { body, head, armL: L.a, armR: R.a, handL: L.hand, handR: R.hand, legs, topMeshes, soft, paint, setHair, setHat };
+}
+// ---- hairstyles, built into a group on the head (the head is a ball of radius 0.33 at the group's origin)
+function buildHair(g, style, color) {
+  const hair = mat(color, { flatShading: false });
+  const add = (geo, x, y, z, sx = 1, sy = 1, sz = 1, rz = 0, rx = 0) => { const m = mesh(geo, hair, x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, 0, rz); g.add(m); return m; };
+  const capShape = style === 'long' ? 0.62 : 0.52;
+  const cap = add(new THREE.SphereGeometry(0.35, 22, 14, 0, TAU, 0, Math.PI * capShape), 0, 0.03, -0.03); cap.rotation.x = -0.25;
+  for (const x of [-0.14, 0, 0.14]) add(new THREE.SphereGeometry(0.11, 12, 8), x, 0.17, Math.sqrt(0.0845 - x * x) - 0.03, 1.15, 0.55, 0.6, -x * 1.5); // the fringe
+  if (style === 'tuft') add(new THREE.SphereGeometry(0.07, 10, 8), 0.03, 0.36, 0.02, 0.7, 1.4, 0.7, -0.5);
+  else if (style === 'long') add(new THREE.SphereGeometry(0.3, 18, 12), 0, -0.12, -0.13, 1.05, 1.15, 0.7);
+  else if (style === 'bun') { add(new THREE.SphereGeometry(0.13, 14, 10), 0, 0.26, -0.2); add(new THREE.TorusGeometry(0.1, 0.025, 6, 14), 0, 0.2, -0.17, 1, 1, 1, 0, -0.9); }
+  else if (style === 'pigtails') for (const s of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.06, 10, 8), s * 0.31, 0.05, -0.1); // the hair tie
+    add(new THREE.SphereGeometry(0.1, 12, 10), s * 0.38, -0.08, -0.12, 0.85, 1.5, 0.85, s * 0.25);
+  }
+  else if (style === 'spiky') for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU, x = Math.sin(a) * 0.15, z = Math.cos(a) * 0.15 - 0.04;
+    const spike = add(new THREE.ConeGeometry(0.07, 0.2, 7), x, 0.36, z); spike.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5);
+  }
+}
+// ---- hats, in their own group on the head
+function buildHat(g, kind) {
+  const soft = (c) => mat(c, { flatShading: false });
+  const add = (geo, m, x, y, z) => { const o = mesh(geo, m, x, y, z); g.add(o); return o; };
+  if (kind === 'cap') {
+    const c = soft('#ef6b6b');
+    const dome = add(new THREE.SphereGeometry(0.37, 22, 12, 0, TAU, 0, Math.PI * 0.5), c, 0, 0.06, -0.02); dome.rotation.x = -0.15;
+    const brim = add(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 18, 1, false, -Math.PI / 2, Math.PI), c, 0, 0.1, 0.3); brim.scale.z = 1.1;
+    add(new THREE.SphereGeometry(0.035, 8, 6), soft('#fffaf0'), 0, 0.44, -0.04);
+  } else if (kind === 'straw') {
+    const straw = soft('#e8c76a');
+    add(new THREE.CylinderGeometry(0.52, 0.52, 0.035, 20), straw, 0, 0.2, 0);
+    add(new THREE.CylinderGeometry(0.22, 0.28, 0.22, 16), straw, 0, 0.32, 0);
+    add(new THREE.CylinderGeometry(0.285, 0.285, 0.05, 16), soft('#f29ab8'), 0, 0.25, 0);
+  } else if (kind === 'beanie') {
+    const knit = soft('#7ab8f2');
+    const top = add(new THREE.SphereGeometry(0.37, 22, 12, 0, TAU, 0, Math.PI * 0.5), knit, 0, 0.06, -0.02); top.scale.y = 1.1; top.rotation.x = -0.12;
+    const rim = add(new THREE.TorusGeometry(0.335, 0.05, 8, 24), soft('#5a96d4'), 0, 0.1, 0.0); rim.rotation.x = Math.PI / 2 - 0.12;
+    add(new THREE.SphereGeometry(0.08, 10, 8), soft('#fffaf0'), 0, 0.49, -0.06);
+  } else if (kind === 'flower') {
+    const clip = new THREE.Group(); clip.position.set(0.22, 0.2, 0.17); clip.rotation.set(-0.4, 0.5, -0.5); g.add(clip);
+    const petal = soft('#ff8fb8');
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; const p = mesh(new THREE.SphereGeometry(0.055, 10, 8), petal, Math.cos(a) * 0.06, Math.sin(a) * 0.06, 0); p.scale.z = 0.5; clip.add(p); }
+    clip.add(mesh(new THREE.SphereGeometry(0.04, 10, 8), soft('#ffd84d'), 0, 0, 0.02));
+  }
+}
+// a stored look (indices, see LOOKS in island.js) as the colours and shapes the body uses; shirt -1 is your own colour
+function lookParts(look, color) {
+  const l = cleanLook(look), pick = (k) => LOOKS[k][l[k]][0];
+  return { hairStyle: pick('hair'), hair: pick('hairColor'), skin: pick('skin'), legs: pick('skin'), top: l.shirt < 0 ? color : LOOKS.shirt[l.shirt][0], bottom: pick('bottom'), hat: pick('hat') };
 }
 function makeTownNpc(o) {
   const g = new THREE.Group();
@@ -3179,20 +3232,19 @@ function despawn(it) {
 }
 
 // ---------------------------------------------------------------- character
-function makeCharacter(shirtColor) {
+function makeCharacter(look, color) {
   const player = new THREE.Group();
   player.rotation.order = 'YXZ'; // heading first, then the swing's tilt
-  const p = buildChibi(player, { skin: '#ffd8bd', hair: '#5b3a26', top: shirtColor, bottom: '#5d8fc4', legs: '#ffd8bd', shoes: '#f07a6a' });
+  const start = lookParts(look, color);
+  const p = buildChibi(player, { ...start, shoes: '#f07a6a' });
   const rig = { body: p.body, head: p.head, armL: p.armL, armR: p.armR, legL: p.legs[0], legR: p.legs[1] };
-  // the shirt colour changes once the server says who you are
-  rig.setShirt = (c) => { const m = mat(c, { flatShading: false }); for (const s of p.topMeshes) s.material = m; };
+  // a new look (from the Customise panel, or the server telling us someone changed theirs)
+  rig.applyLook = (lk, col) => { const q = lookParts(lk, col); p.paint(q); p.setHair(q.hairStyle, q.hair); p.setHat(q.hat); };
   // a soft little backpack with a flap and a pocket
   const packM = mat('#f2b968', { flatShading: false }), flapM = mat('#e09a4a', { flatShading: false });
   const pack = mesh(new THREE.SphereGeometry(0.2, 18, 14), packM, 0, 0.25, -0.25); pack.scale.set(0.95, 1.05, 0.55); p.body.add(pack);
   const flap = mesh(new THREE.SphereGeometry(0.19, 18, 10, 0, TAU, 0, Math.PI * 0.42), flapM, 0, 0.29, -0.255); flap.scale.set(0.97, 1, 0.6); p.body.add(flap);
   const pocket = mesh(new THREE.SphereGeometry(0.09, 12, 10), flapM, 0, 0.15, -0.345); pocket.scale.set(1.3, 0.8, 0.45); p.body.add(pocket);
-  // a playful tuft on top
-  const tuft = mesh(new THREE.SphereGeometry(0.07, 10, 8), mat('#5b3a26', { flatShading: false }), 0.03, 0.36, 0.02); tuft.scale.set(0.7, 1.4, 0.7); tuft.rotation.z = -0.5; p.head.add(tuft);
   scene.add(player);
   return { player, rig };
 }
@@ -3229,7 +3281,11 @@ function nameTag(text, color) {
   s.scale.set(1.6, 0.4, 1); s.position.y = 2.0; s.renderOrder = 5;
   return s;
 }
-const { player, rig } = makeCharacter('#fbf8f0');
+const { player, rig } = makeCharacter(null, '#fbf8f0');
+// your look: the server's copy once logged in; before that (and on the solo island) the one saved on this device
+const myLook = { look: cleanLook(null), color: '#fbf8f0' };
+try { myLook.look = cleanLook(JSON.parse(localStorage.getItem('driftwood.look') || 'null')); } catch { /* nothing saved */ }
+rig.applyLook(myLook.look, myLook.color);
 player.position.set(LAYOUT.spawn.x, 0, LAYOUT.spawn.z); // arriving players start by the pier
 player.position.y = H(player.position.x, player.position.z);
 
@@ -8605,7 +8661,7 @@ function updatePiano(dt, time) {
   }
   if (label !== !!pianoLabel._on) { pianoLabel._on = label; pianoLabel.classList.toggle('show', label); }
 }
-const PROTOCOL = 9; // must match PROTOCOL in server.js
+const PROTOCOL = 10; // must match PROTOCOL in server.js
 const playersEl = document.getElementById('players');
 const net = {
   mode: 'connecting', online: false, ws: null, id: 0, sendT: 0, last: '',
@@ -8614,7 +8670,7 @@ const net = {
 const remotes = new Map();
 function addRemote(p) {
   if (remotes.has(p.id) || p.id === net.id) return;
-  const c = makeCharacter(p.color);
+  const c = makeCharacter(p.look, p.color);
   c.player.add(nameTag(p.name, p.color));
   c.player.position.set(p.x, groundY(p.x, p.z), p.z);
   c.player.rotation.y = p.h || 0;
@@ -8779,7 +8835,7 @@ function handleNet(m) {
   if (m.t === 'welcome') {
     if (m.proto !== PROTOCOL) setTimeout(() => serverProblem('The game server is older than this page. Restart it (node server.js), then reload.'), 2500);
     net.online = true; net.mode = 'online'; net.id = m.id; net.myName = m.name;
-    rig.setShirt(m.color);
+    myLook.color = m.color; myLook.look = cleanLook(m.look); rig.applyLook(myLook.look, m.color);
     player.add(nameTag(`${m.name} (you)`, m.color));
     syncClock(m.clock);
     const known = new Map(m.items.map(([id, gen, active]) => [id, { gen, active }]));
@@ -8825,6 +8881,8 @@ function handleNet(m) {
   } else if (m.t === 'picked') {
     const it = items[m.item];
     if (it) pickedBy(it, m.by === net.id ? null : (remotes.get(m.by) || 'someone'));
+  } else if (m.t === 'look') { // someone changed their look in the Customise panel
+    const r = remotes.get(m.id); if (r) { r.look = m.look; r.rig.applyLook(m.look, r.color); }
   } else if (m.t === 'chopped') {
     const tree = fruitTrees[m.tree];
     if (tree) applyChop(tree, m.n, m.readyAt, m.by === net.id ? null : (remotes.get(m.by) || 'someone'));
@@ -8974,6 +9032,40 @@ const beachLife = (() => {
     }
   };
 })();
+// ---------------------------------------------------------------- the Customise panel
+// Hair, hair colour, skin, shirt, trousers and a hat. Your character changes live while you choose; Save keeps it (on
+// your account, so everyone sees it), Cancel puts the old look back.
+{
+  const panel = document.getElementById('lookPanel'), rows = document.getElementById('lookRows');
+  const ROWS = [['hair', 'Hair', 'chip'], ['hairColor', 'Hair colour', 'dot'], ['skin', 'Skin', 'dot'], ['shirt', 'Shirt', 'dot'], ['bottom', 'Trousers', 'dot'], ['hat', 'Hat', 'chip']];
+  let draft = null, before = null;
+  const render = () => {
+    rows.innerHTML = ROWS.map(([k, label, kind]) => {
+      const opts = LOOKS[k].map(([v, name], i) => [i, v, name]);
+      if (k === 'shirt') opts.unshift([-1, myLook.color, 'My colour']);
+      return `<div class="look-row"><span class="look-label">${label}</span><div class="look-opts">${opts.map(([i, v, name]) => kind === 'dot'
+        ? `<button type="button" class="look-dot${draft[k] === i ? ' on' : ''}" data-k="${k}" data-i="${i}" title="${name}" aria-label="${label}: ${name}" style="background:${v}"></button>`
+        : `<button type="button" class="look-chip${draft[k] === i ? ' on' : ''}" data-k="${k}" data-i="${i}">${name}</button>`).join('')}</div></div>`;
+    }).join('');
+  };
+  const close = () => panel.classList.remove('open');
+  document.getElementById('lookBtn').addEventListener('click', () => {
+    if (panel.classList.contains('open')) { rig.applyLook(before, myLook.color); close(); return; }
+    before = { ...myLook.look }; draft = { ...myLook.look }; render(); panel.classList.add('open');
+  });
+  rows.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    draft[b.dataset.k] = Number(b.dataset.i); render(); rig.applyLook(draft, myLook.color);
+  });
+  document.getElementById('lookCancel').addEventListener('click', () => { rig.applyLook(before, myLook.color); close(); });
+  document.getElementById('lookSave').addEventListener('click', () => {
+    myLook.look = cleanLook(draft);
+    try { localStorage.setItem('driftwood.look', JSON.stringify(myLook.look)); } catch { /* not kept on this device */ }
+    if (net.online) net.send({ t: 'look', look: myLook.look });
+    close(); toast('New look saved!');
+  });
+  for (const t of ['pointerdown', 'wheel', 'touchstart']) panel.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+}
 // ---------------------------------------------------------------- loop
 let last = performance.now(), elapsed = 0;
 // ---------------------------------------------------------------- the minimap

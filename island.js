@@ -85,6 +85,27 @@ const HALF_PI = Math.PI / 2;
 // ---- walking and running speeds (units a second), shared by the game and the server. A tap closer than runFrom is a
 // walk; from runFrom on the character runs, blending up to the full run by runFull (and back down near the end).
 // cap: the fastest the server lets anyone move on foot (or on a bicycle) between two position updates.
+// ---- what a player can choose for their character (main.js draws it; server.js checks it). A look is stored as indices
+// into these lists; shirt -1 means "my own colour" (the one on the name tag).
+export const LOOKS = {
+  hair: [['tuft', 'Tuft'], ['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['pigtails', 'Pigtails'], ['spiky', 'Spiky']],
+  hairColor: [['#5b3a26', 'Brown'], ['#2b2b3a', 'Black'], ['#c0703a', 'Ginger'], ['#f2c46a', 'Blond'], ['#e98fb0', 'Pink'], ['#7ab8f2', 'Blue'], ['#f4efe6', 'White']],
+  skin: [['#ffe6d2', 'Fair'], ['#ffd8bd', 'Light'], ['#f5c9a8', 'Warm'], ['#d9a07a', 'Tan'], ['#a8714f', 'Brown'], ['#7a4e34', 'Deep']],
+  shirt: [['#fbf8f0', 'Cream'], ['#f29ab8', 'Pink'], ['#7ab8f2', 'Sky'], ['#8fd17a', 'Leaf'], ['#ffd84d', 'Sun'], ['#c9a6ff', 'Lilac'], ['#ff8a6a', 'Coral'], ['#5d6a7a', 'Slate']],
+  bottom: [['#5d8fc4', 'Denim'], ['#3a3f5a', 'Navy'], ['#c9a06a', 'Khaki'], ['#e97a6a', 'Red'], ['#7ad1a8', 'Mint'], ['#fbf8f0', 'White']],
+  hat: [['none', 'None'], ['cap', 'Cap'], ['straw', 'Straw hat'], ['beanie', 'Beanie'], ['flower', 'Flower']],
+};
+export const DEFAULT_LOOK = { hair: 0, hairColor: 0, skin: 1, shirt: -1, bottom: 0, hat: 0 };
+// anything that isn't a valid choice falls back to the default
+export function cleanLook(raw) {
+  const out = { ...DEFAULT_LOOK };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const k of Object.keys(DEFAULT_LOOK)) {
+    const v = raw[k], min = k === 'shirt' ? -1 : 0;
+    if (Number.isInteger(v) && v >= min && v < LOOKS[k].length) out[k] = v;
+  }
+  return out;
+}
 export const MOVE = { walk: 3.2, run: 6.0, runFrom: 8, runFull: 12, accel: 6, decel: 9, cap: 7.5, slack: 2.5 };
 export const ISLAND_SCALE = 1.7;
 const grow = ([x, z]) => [x * ISLAND_SCALE, (z + 4) * ISLAND_SCALE - 4];

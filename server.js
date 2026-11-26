@@ -39,7 +39,7 @@ const START_COINS = 50; // every account starts with these (older accounts get t
 const ROOT = __dirname;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
 const TREE_REGROW_MS = 90000; // matches the client
-const PROTOCOL = 9; // bump with every change to the messages; must equal PROTOCOL in main.js
+const PROTOCOL = 10; // bump with every change to the messages; must equal PROTOCOL in main.js
 const PUBLIC = new Set(['/index.html', '/main.js', '/island.js', '/lib/three.module.js']);
 
 const server = http.createServer((req, res) => {
@@ -274,7 +274,7 @@ const PLOT_COUNT = 8;
 // the island's layout (plots, roads, Bo's walk) comes from island.js, the same file the game uses
 // ---- the town piano: who sits at it (one player at a time), when its auto-play loop (re)starts (everyone plays the
 // same piece from the shared clock), and the notes of whoever plays it relayed to everyone else. Nothing is saved.
-const { PIANO, MOVE } = require('./island.js');
+const { PIANO, MOVE, cleanLook } = require('./island.js');
 const piano = { who: null, name: '', auto0: Date.now() };
 const pianoMsg = () => ({ t: 'piano', who: piano.who, name: piano.name, auto0: piano.auto0 });
 function pianoFree(id) { // the bench is free again; the piano starts playing by itself after a little while
@@ -415,7 +415,7 @@ function storeProgress(p) {
 const wss = new WebSocketServer({ server });
 function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
 function broadcast(msg, except) { const s = JSON.stringify(msg); for (const ws of players.keys()) if (ws !== except && ws.readyState === 1) ws.send(s); }
-const pub = (p) => ({ id: p.id, name: p.name, color: p.color, x: p.x, z: p.z, y: p.y ?? null, h: p.h, m: p.m, room: p.room || null });
+const pub = (p) => ({ id: p.id, name: p.name, color: p.color, look: p.look, x: p.x, z: p.z, y: p.y ?? null, h: p.h, m: p.m, room: p.room || null });
 
 // ---------------------------------------------------------------- house rooms
 // p.room is the plot number of the house a player is inside (null on the island). A room takes 8 at most.
@@ -518,7 +518,7 @@ wss.on('connection', (ws) => {
       accountsDirty = true; writeAccounts();
     }
     p = {
-      id: nextId++, key, name: acc.name, color: acc.color,
+      id: nextId++, key, name: acc.name, color: acc.color, look: cleanLook(acc.look),
       x: samePlace && Number.isFinite(prog.x) ? prog.x : null, z: samePlace && Number.isFinite(prog.z) ? prog.z : null, h: Number.isFinite(prog.h) ? prog.h : 0, m: 0,
       pocket: cleanPocket(prog.pocket), energy: Number.isFinite(prog.energy) ? Math.max(0, Math.min(100, prog.energy)) : 100,
       tool: TOOLS.has(prog.tool) ? prog.tool : null, announced: false, room: null, freeAt: Date.now() + 8000,
@@ -529,7 +529,7 @@ wss.on('connection', (ws) => {
     send(ws, { t: 'auth', token, name: p.name, lastPlayed: prog.lastPlayed || null, plot: acc.plot || null, newHouse,
       progress: { x: p.x, z: p.z, h: p.h, pocket: p.pocket, energy: p.energy, coins: p.coins, tool: p.tool, outsideRoom: samePlace && Number.isInteger(prog.room) ? prog.room : null } });
     send(ws, {
-      t: 'welcome', proto: PROTOCOL, id: p.id, name: p.name, color: p.color, clock: clock(),
+      t: 'welcome', proto: PROTOCOL, id: p.id, name: p.name, color: p.color, look: p.look, clock: clock(),
       players: [...players.values()].filter((o) => o !== p && o.announced).map(pub),
       items: [...items.entries()].map(([id, s]) => [id, s.gen, isActive(s)]),
       trees: [...trees.entries()],
@@ -807,6 +807,10 @@ wss.on('connection', (ws) => {
       }
       send(ws, { t: 'sellResult', ok: !why, gained: why ? 0 : total, count: why ? 0 : count, msg: why });
       sendStats(ws, p);
+    } else if (msg.t === 'look') { // the Customise panel: kept on the account and shown to everyone
+      p.look = cleanLook(msg.look);
+      const acc = accounts.users[p.key]; if (acc) { acc.look = p.look; accountsDirty = true; writeAccounts(); }
+      broadcast({ t: 'look', id: p.id, look: p.look }, ws);
     } else if (msg.t === 'progress') {
       // only the selected tool comes from the client; backpack and energy are tracked here (see below)
       p.tool = TOOLS.has(msg.tool) ? msg.tool : null;

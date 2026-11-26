@@ -238,6 +238,24 @@
   /* the speaker button (top right, under the player count): every game sound on or off */
   #soundBtn { position: fixed; top: calc(132px + var(--safe-t, 0px)); right: calc(16px + var(--safe-r, 0px)); width: 46px; height: 46px; border: none; padding: 0; cursor: pointer; z-index: 6; touch-action: manipulation; }
   #soundBtn::after { display: none; }
+  /* the Customise button under the sound button, and its panel */
+  #lookBtn { position: fixed; top: calc(190px + var(--safe-t, 0px)); right: calc(16px + var(--safe-r, 0px)); width: 46px; height: 46px; border: none; padding: 0; cursor: pointer; z-index: 6; touch-action: manipulation; }
+  #lookBtn::after { display: none; }
+  #lookBtn svg { width: 28px; height: 28px; }
+  #lookPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; display: none; flex-direction: column; gap: 10px;
+    width: min(340px, calc(100vw - 40px)); max-height: calc(100vh - 140px); overflow-y: auto; padding: 16px 14px 14px; color: var(--ink); user-select: none; touch-action: pan-y; }
+  #lookPanel.open { display: flex; }
+  #lookPanel h3 { margin: 0; font-size: 17px; text-align: center; }
+  .look-row { display: flex; flex-direction: column; gap: 6px; }
+  .look-label { font-size: 13px; font-weight: bold; }
+  .look-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .look-dot { width: 32px; height: 32px; border-radius: 50%; border: none; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75), 0 2px 4px rgba(70, 40, 15, 0.3); }
+  .look-dot.on { box-shadow: inset 0 0 0 2px #fffaf0, 0 0 0 3px #e0a020, 0 2px 6px rgba(70, 40, 15, 0.3); }
+  .look-chip { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 999px; border: none; cursor: pointer; color: var(--ink); background: linear-gradient(180deg, var(--slot), var(--slot-dark)); }
+  .look-chip.on { background: linear-gradient(180deg, #fff3c4, #ffe08a); box-shadow: 0 0 0 2px #e0a020; }
+  .look-actions { display: flex; gap: 10px; justify-content: center; margin-top: 4px; }
+  .look-actions button { font: inherit; font-size: 15px; padding: 9px 22px; border-radius: 14px; border: none; cursor: pointer; color: var(--ink); background: linear-gradient(180deg, var(--slot), var(--slot-dark)); }
+  #lookSave { background: linear-gradient(180deg, #ffe9a8, #ffd36a); font-weight: bold; }
   #soundBtn svg { width: 26px; height: 26px; }
   #soundBtn .off, #soundBtn.muted .on { display: none; }
   #soundBtn.muted .off { display: block; }
@@ -482,6 +500,12 @@
   <button type="button" id="bikeCancel">Cancel</button>
 </div>
 <div id="volleyBanner" aria-live="polite"></div>
+<button id="lookBtn" class="round-btn" type="button" title="Customise your character" aria-label="Customise your character"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 8 L8 14 L11 22 L15 20 V40 H33 V20 L37 22 L40 14 L31 8 Q24 14 17 8 Z" fill="#fbf0dc" stroke-linejoin="round"/><circle cx="24" cy="27" r="4" fill="#ff8fb8"/></svg></button>
+<div id="lookPanel" class="wood-frame" role="dialog" aria-modal="true" aria-labelledby="lookTitle">
+  <h3 id="lookTitle">Customise</h3>
+  <div id="lookRows"></div>
+  <div class="look-actions"><button type="button" id="lookCancel">Cancel</button><button type="button" id="lookSave">Save</button></div>
+</div>
 <button id="soundBtn" class="round-btn" type="button" title="Sound on (tap to mute)" aria-label="Game sound" aria-pressed="false"><svg class="on" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 19 H15 L25 10 V38 L15 29 H8 Z" fill="#fbf0dc" stroke-linejoin="round"/><path d="M31 18 Q35 24 31 30 M35 13 Q43 24 35 35" fill="none" stroke="#fbf0dc" stroke-width="3.5" stroke-linecap="round"/></svg><svg class="off" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 19 H15 L25 10 V38 L15 29 H8 Z" fill="#fbf0dc"/><path d="M31 19 L41 29 M41 19 L31 29" stroke="#ffb3c9" stroke-width="4" stroke-linecap="round"/></svg></button>
 <div id="pianoPanel" class="wood-frame" role="group" aria-label="Piano keyboard">
   <div class="piano-bar"><button id="pianoDemo" type="button"><span aria-hidden="true">♪</span> Demo song</button><button id="pianoClose" type="button" title="Stand up" aria-label="Stand up from the piano"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 14 L34 34 M34 14 L14 34" stroke="#fbf0dc" stroke-width="6" stroke-linecap="round"/></svg></button></div>
