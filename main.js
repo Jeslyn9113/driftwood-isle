@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from './lib/addons/loaders/GLTFLoader.js';
 import { createIsland, PALETTE, LAYOUT, loopPolyline, plotVisit, buildBoRoute, routeAt, riverPolyline, makePath, pathAt, bananaCourse, bananaRideAt, bananaRetAt, bananaReturnCtrl, VOLLEY, volleyEngine, volleyBallAt, volleyStart, volleyClamp, volleyHalfOf, volleyMatchPoint, pondR, POND_DOCK, atPond, MOVE, PIANO, PIANO_DEMO, PIANO_LOW, PIANO_HIGH, pianoAutoNotes, pianoPiecesIn, LOOKS, cleanLook } from './island.js';
 
 // walking and running: the speeds live in MOVE in island.js (walk 3.2, run 6.0 units a second; running from taps 8+
@@ -9032,6 +9033,87 @@ const beachLife = (() => {
     }
   };
 })();
+// ---------------------------------------------------------------- Polyfork props (free low-poly models, see assets/models/CREDITS.md)
+// Farm and garden things beside the home yards and the island garden, and a little camp round the pond (lily pads on
+// it, a swim raft in the sea off the town pier). Each model loads once and is cloned; spots come from a fixed seed, on
+// land, off the paths, outside the yards and clear of everything already placed, so every screen shows the same island.
+// Models with their own animation (the hammock, the campfire, the lily pads, the raft) play it.
+{
+  const MODEL_SCALE = 0.9; // the models are real-world metres; a person here is about 1.6 tall
+  const PROPS = {
+    hay: { file: 'hay-bale-079e8c', col: 0.5 }, sunflower: { file: 'sunflower-80ce15', col: 0.2 }, beehive: { file: 'beehive-2e70bf', col: 0.35 },
+    wheelbarrow: { file: 'wheelbarrow-0f8406', col: 0.5 }, flowerbed: { file: 'flower-bed-708e73', col: 0.5 }, well: { file: 'stone-well-b2dfcd', col: 0.55 },
+    hammock: { file: 'hammock-on-posts-7d5c47', col: 0.9, room: 1.7 }, campfire: { file: 'stone-ring-campfire-8a0c6f', col: 0.75 },
+    picnic: { file: 'heavy-timber-picnic-table-1ac060', col: 1.0, room: 1.2 }, lily: { file: 'lily-pads-b0c5d0', col: 0 }, raft: { file: 'swim-raft-6aefb5', col: 0 },
+  };
+  let seed = 20261126; // a fixed seed: the same spots everywhere
+  const rnd = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const nearPath = (x, z, r) => pathSegs.some(([a, b, w]) => { const ux = b.x - a.x, uz = b.z - a.z, l2 = ux * ux + uz * uz || 1, t = clamp(((x - a.x) * ux + (z - a.z) * uz) / l2, 0, 1); return Math.hypot(x - a.x - ux * t, z - a.z - uz * t) < w + r + 0.3; });
+  const inYard = (x, z, r) => PLOTS.some((p) => { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.face), s = Math.sin(p.face); return Math.max(Math.abs(dx * c - dz * s), Math.abs(dx * s + dz * c)) < PLOT_HALF + r + 0.6; });
+  const pondish = (x, z, r) => Math.hypot(x - LAYOUT.pond.x, z - LAYOUT.pond.z) < LAYOUT.pond.r + r + 0.8;
+  // a free spot on flat land between rMin and rMax from (cx, cz), or null
+  function landSpot(cx, cz, rMin, rMax, r) {
+    for (let k = 0; k < 400; k++) {
+      const a = rnd() * TAU, d = rMin + rnd() * (rMax - rMin), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = H(x, z);
+      if (h < 0.15 || Math.abs(H(x + r, z) - H(x - r, z)) > 0.35 || Math.abs(H(x, z + r) - H(x, z - r)) > 0.35) continue;
+      if (blocked(x, z, r + 0.3) || nearPath(x, z, r) || inYard(x, z, r) || pondish(x, z, r) || onDock(x, z)) continue;
+      return { x, z };
+    }
+    return null;
+  }
+  const loader = new GLTFLoader(), cache = {};
+  const load = (key) => (cache[key] ||= loader.loadAsync(`./assets/models/${PROPS[key].file}.glb`).then((gltf) => {
+    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return gltf;
+  }));
+  function put(gltf, key, x, y, z, yaw, scale = 1) {
+    const o = gltf.scene.clone(true); o.scale.setScalar(MODEL_SCALE * scale); o.position.set(x, y, z); o.rotation.y = yaw; scene.add(o);
+    const r = PROPS[key].col * scale;
+    if (r > 0) { colliders.push({ x, z, r }); avoid.push({ x, z, r: r + 0.5 }); }
+    if (gltf.animations.length) { // its own gentle loop (sway, flicker, bob), started at a different moment for each copy
+      const mixer = new THREE.AnimationMixer(o);
+      for (const clip of gltf.animations) mixer.clipAction(clip).play();
+      mixer.update(rnd() * 5);
+      transients.push((dt) => { if (myRoom === null) mixer.update(dt); return true; });
+    }
+    return o;
+  }
+  // everything is decided first (so the seed always runs the same way), then the models are fetched and placed
+  const plan = []; // [key, x, y, z, yaw, scale]
+  const onLand = (key, cx, cz, rMin, rMax, scale = 1, yaw = null) => {
+    const r = Math.max(0.3, PROPS[key].room || PROPS[key].col * scale), s = landSpot(cx, cz, rMin, rMax, r); if (!s) return null; // room: long things need more space than they block
+    const y = yaw === null ? rnd() * TAU : yaw;
+    plan.push([key, s.x, H(s.x, s.z), s.z, y, scale]); avoid.push({ x: s.x, z: s.z, r: r + 0.5 }); // reserve it now
+    return s;
+  };
+  const FARM = [['hay', 2], ['sunflower', 3], ['beehive', 1], ['wheelbarrow', 1], ['flowerbed', 1], ['well', 1]];
+  const group = (key, n, cx, cz, rMin, rMax) => { // a small cluster (sunflowers in a row, a couple of hay bales)
+    const first = onLand(key, cx, cz, rMin, rMax); if (!first) return;
+    for (let i = 1; i < n; i++) onLand(key, first.x, first.z, 0.9, 1.6, 0.85 + rnd() * 0.3);
+  };
+  PLOTS.forEach((p, i) => {
+    const near = PLOT_HALF * 1.45 + 1, far = near + 4.5;
+    for (const [key, n] of [FARM[i % FARM.length], FARM[(i + 3) % FARM.length]]) group(key, n, p.x, p.z, near, far);
+  });
+  const G = LAYOUT.islandGarden;
+  group('sunflower', 3, G.x, G.z, 3, 6); group('wheelbarrow', 1, G.x, G.z, 3, 6); group('hay', 2, G.x, G.z, 3.5, 7);
+  // the camp by the pond, everything facing the water
+  const P = LAYOUT.pond, faceP = (s) => Math.atan2(P.x - s.x, P.z - s.z);
+  for (const key of ['picnic', 'hammock', 'campfire']) {
+    const s = onLand(key, P.x, P.z, P.r + 2.5, P.r + 16);
+    if (s) plan[plan.length - 1][4] = faceP(s) + (key === 'hammock' ? Math.PI / 2 : 0);
+  }
+  plan.push(['lily', P.x - 1.3, 0.085, P.z + 0.5, 0.4, 0.62], ['lily', P.x - 0.2, 0.085, P.z - 1.6, 2.1, 0.5]); // on the pond (its surface is at 0.075)
+  // the swim raft: out in the sea a little to the side of the town pier's end, where it's deep
+  for (let k = 0; k < 60; k++) {
+    const side = rnd() < 0.5 ? -1 : 1, along = 0.6 + rnd() * 0.4, off = 6 + rnd() * 5;
+    const x = dockStart.x + dockDir.x * LAYOUT.pier.len * along - dockDir.y * off * side, z = dockStart.y + dockDir.y * LAYOUT.pier.len * along + dockDir.x * off * side;
+    if (H(x, z) < -1.2 && H(x + 2, z) < -1 && H(x - 2, z) < -1 && H(x, z + 2) < -1 && H(x, z - 2) < -1) { plan.push(['raft', x, -0.42, z, rnd() * TAU, 1]); break; }
+  }
+  Promise.all([...new Set(plan.map((q) => q[0]))].map((k) => load(k).then((g) => [k, g])))
+    .then((loaded) => { const g = Object.fromEntries(loaded); for (const [key, x, y, z, yaw, scale] of plan) put(g[key], key, x, y, z, yaw, scale); })
+    .catch((e) => console.warn('Polyfork props did not load:', e));
+}
 // ---------------------------------------------------------------- the Customise panel
 // Hair, hair colour, skin, shirt, trousers and a hat. Your character changes live while you choose; Save keeps it (on
 // your account, so everyone sees it), Cancel puts the old look back.

@@ -37,15 +37,16 @@ const BEACH_AREA = require('./island.js').LAYOUT.areas.beach;
 const atBeach = (p) => Number.isFinite(p.x) && p.x < -43 && ((p.x - BEACH_AREA.x) / BEACH_AREA.rx) ** 2 + ((p.z - BEACH_AREA.z) / BEACH_AREA.rz) ** 2 < 2.56;
 const START_COINS = 50; // every account starts with these (older accounts get them the first time they log in)
 const ROOT = __dirname;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.glb': 'model/gltf-binary' };
 const TREE_REGROW_MS = 90000; // matches the client
 const PROTOCOL = 10; // bump with every change to the messages; must equal PROTOCOL in main.js
-const PUBLIC = new Set(['/index.html', '/main.js', '/island.js', '/lib/three.module.js']);
+const PUBLIC = new Set(['/index.html', '/main.js', '/island.js', '/lib/three.module.js', '/lib/addons/loaders/GLTFLoader.js', '/lib/addons/utils/BufferGeometryUtils.js']);
+const PUBLIC_MODEL = /^\/assets\/models\/[a-z0-9-]+\.glb$/; // the Polyfork props (plain names only, nothing else in that folder)
 
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/') url = '/index.html';
-  if (!PUBLIC.has(url)) { res.writeHead(404); res.end('Not found'); return; }
+  if (!PUBLIC.has(url) && !PUBLIC_MODEL.test(url)) { res.writeHead(404); res.end('Not found'); return; }
   fs.readFile(path.join(ROOT, url), (err, data) => {
     if (err) { res.writeHead(500); res.end('Error'); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(url)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });

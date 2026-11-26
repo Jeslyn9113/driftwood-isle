@@ -37,6 +37,11 @@ Say the model id, the file (`https://polyfork.dev/cdn/<id>.glb`) and roughly how
   vendor `examples/jsm/loaders/GLTFLoader.js` and `examples/jsm/utils/BufferGeometryUtils.js` from
   three@0.170.0 into `lib/addons/loaders/` and `lib/addons/utils/` (ask before downloading).
   The import map in `index.html` already maps `three` to `./lib/three.module.js`, which those files import.
+- Already set up (November 2026): the loader is in `lib/addons/`, `server.js` serves it and any
+  `assets/models/<lowercase-id>.glb` (its `PUBLIC` list and `PUBLIC_MODEL` pattern; nothing else in that folder is served),
+  and `main.js` has a "Polyfork props" section with a `PROPS` table, a seeded `landSpot()` search and `put()`, which also
+  plays a model's own animation. To add a model: download it, add it to `PROPS` (`col` = collision radius, `room` =
+  space it needs) and to the plan, and add its credit line.
 - In `main.js`, load once and clone per placement (`gltf.scene.clone(true)`), then:
   - scale to the island's units (a person is about 1.6 tall, a shop about 4 wide),
   - set `castShadow` and `receiveShadow` on every mesh, like the `mesh()` helper does,
