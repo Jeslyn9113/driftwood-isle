@@ -93,6 +93,8 @@
   #login button { flex: 1; font: inherit; font-size: 14px; padding: 10px; border-radius: 12px; border: none; cursor: pointer; background: #ffd98a; color: #5a4632; }
   #login button.secondary { background: #e9f1e1; }
   #login button:disabled { opacity: 0.5; cursor: default; }
+  #loginNote { font-size: 12.5px; line-height: 1.4; text-align: center; padding: 8px 10px; border-radius: 12px; background: #fff3c4; box-shadow: inset 0 0 0 1.5px #f0d27a; color: #6a5230; }
+  #loginNote b { color: #5a4632; }
   #loginMsg { min-height: 18px; font-size: 13px; text-align: center; color: #c0503a; }
   #loginMsg.info { color: #5a4632; opacity: 0.75; }
   #help { bottom: 26px; left: 16px; font-size: 12px; opacity: 0.85; }
@@ -553,6 +555,7 @@
     <p>Log in to return to your island life, or create a new account.</p>
     <label>Name <input id="loginName" name="username" maxlength="16" autocomplete="username"></label>
     <label>Password <input id="loginPass" name="password" type="password" maxlength="200" autocomplete="current-password"></label>
+    <div id="loginNote"><b>📝 New here?</b> When you create an account, please remember your name and password. There is no way to reset a forgotten password.</div>
     <div id="loginMsg" class="info">Connecting…</div>
     <div class="buttons">
       <button id="loginBtn" type="submit" disabled>Login</button>
