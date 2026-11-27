@@ -9114,6 +9114,65 @@ const beachLife = (() => {
     .then((loaded) => { const g = Object.fromEntries(loaded); for (const [key, x, y, z, yaw, scale] of plan) put(g[key], key, x, y, z, yaw, scale); })
     .catch((e) => console.warn('Polyfork props did not load:', e));
 }
+// ---------------------------------------------------------------- fish and rocks in the river
+// Mossy stones poking out of the water and little fish swimming up and down, now and then leaping. Own random numbers
+// (so the island layout doesn't shift); never under a bridge.
+{
+  let seed = 7331; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pts = riverPolyline(LAYOUT, 0.5), half = LAYOUT.river.half;
+  const nearBridge = (x, z, pad) => bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.len / 2 + pad);
+  const frame = (i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: pts[i].x, z: pts[i].z, tx: (b.x - a.x) / l, tz: (b.z - a.z) / l }; };
+  // rocks
+  const rockGeo = new THREE.DodecahedronGeometry(0.3, 0), rockMats = [mat('#9a9a92'), mat('#86887f'), mat('#a7a296'), mat('#7f8c74')];
+  for (let i = 6; i < pts.length - 6; i += 2) {
+    if (rnd() < 0.2) continue;
+    const f = frame(i), off = (rnd() * 2 - 1) * (half - 0.2), x = f.x - f.tz * off, z = f.z + f.tx * off;
+    if (nearBridge(x, z, 1.2)) continue;
+    const n = rnd() < 0.4 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const s = 1.0 + rnd() * 1.1, r = mesh(rockGeo, rockMats[Math.floor(rnd() * rockMats.length)], x + (rnd() - 0.5) * 0.6, 0.05 + s * 0.1, z + (rnd() - 0.5) * 0.6);
+      r.scale.set(s, s * (0.55 + rnd() * 0.3), s * (0.8 + rnd() * 0.4)); r.rotation.set(rnd(), rnd() * TAU, rnd()); r.castShadow = false; scene.add(r);
+    }
+  }
+  // fish
+  const COLORS = ['#ff8a3d', '#ffb347', '#f25f5c', '#ffd166', '#7fc8f8', '#f7f7f2'];
+  const bodyGeo = new THREE.SphereGeometry(0.16, 8, 6), tailGeo = new THREE.ConeGeometry(0.1, 0.16, 4), finGeo = new THREE.ConeGeometry(0.05, 0.1, 3);
+  const eyeMat = mat('#222222');
+  const eyeGeo = new THREE.SphereGeometry(0.022, 5, 4);
+  const fish = [];
+  for (let n = 0; n < 22; n++) {
+    const col = mat(COLORS[n % COLORS.length]), g = new THREE.Group();
+    const body = mesh(bodyGeo, col); body.scale.set(0.55, 0.5, 1); g.add(body);
+    const tail = new THREE.Group(); tail.position.z = -0.17; g.add(tail);
+    const t = mesh(tailGeo, col, 0, 0, -0.06); t.rotation.x = -Math.PI / 2; t.scale.set(1, 1, 0.35); tail.add(t);
+    const fin = mesh(finGeo, col, 0, 0.08, 0); fin.scale.z = 0.3; g.add(fin);
+    for (const s of [-1, 1]) g.add(mesh(eyeGeo, eyeMat, s * 0.07, 0.03, 0.1));
+    g.traverse((m) => { m.castShadow = false; });
+    const sc = 1.7 + rnd() * 0.7; g.scale.setScalar(sc); g.renderOrder = 2; scene.add(g);
+    fish.push({ g, tail, u: 8 + rnd() * (pts.length - 16), dir: rnd() < 0.5 ? -1 : 1, speed: 1.2 + rnd() * 1.6, off: (rnd() * 2 - 1) * (half - 0.4), ph: rnd() * TAU, jump: -1, wait: 4 + rnd() * 14 });
+  }
+  transients.push((dt, time) => {
+    if (myRoom !== null) return true;
+    for (const f of fish) {
+      f.u += f.dir * f.speed * dt * 2; // pts are 0.5 apart
+      if (f.u < 6 || f.u > pts.length - 7 || rnd() < dt * 0.05) f.dir *= -1, f.u = Math.min(Math.max(f.u, 6), pts.length - 7);
+      const i = Math.floor(f.u), a = frame(i), b = frame(i + 1), k = f.u - i;
+      const tx = lerp(a.tx, b.tx, k), tz = lerp(a.tz, b.tz, k), off = f.off + Math.sin(time * 0.7 + f.ph) * 0.3;
+      const x = lerp(a.x, b.x, k) - tz * off, z = lerp(a.z, b.z, k) + tx * off;
+      let y = 0.1 + Math.sin(time * 2 + f.ph) * 0.02, pitch = 0;
+      f.wait -= dt;
+      if (f.jump < 0 && f.wait < 0 && !nearBridge(x, z, 0.5)) f.jump = 0;
+      if (f.jump >= 0) {
+        f.jump += dt / 0.9; const p = f.jump;
+        y += Math.sin(p * Math.PI) * 0.7; pitch = (0.5 - p) * 1.6;
+        if (p >= 1) { f.jump = -1; f.wait = 6 + rnd() * 16; }
+      }
+      f.g.position.set(x, y, z); f.g.rotation.set(0, Math.atan2(tx * f.dir, tz * f.dir), 0); f.g.rotateX(-pitch);
+      f.tail.rotation.y = Math.sin(time * 12 + f.ph) * 0.5;
+    }
+    return true;
+  });
+}
 // ---------------------------------------------------------------- the Customise panel
 // Hair, hair colour, skin, shirt, trousers and a hat. Your character changes live while you choose; Save keeps it (on
 // your account, so everyone sees it), Cancel puts the old look back.
